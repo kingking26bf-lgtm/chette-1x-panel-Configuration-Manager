@@ -216,17 +216,38 @@ footer {text-align:center;color:var(--muted);padding:25px;font-size:12px}
 <footer>CHÉTTÉ 1X 🔪🗡️ — VPN CONFIGURATION MANAGER</footer>
 
 <script>
-const STORAGE_KEY = 'chette1x-configs';
+
 let configs = [];
 
-try {
-  configs = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-  if (!Array.isArray(configs)) configs = [];
-} catch {
-  configs = [];
+const $ = id => document.getElementById(id);
+
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    credentials: 'same-origin',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Erreur de communication avec le serveur.');
+  }
+
+  return data;
 }
 
-const $ = id => document.getElementById(id);
+async function loadConfigs() {
+  try {
+    configs = await api('/api/configs');
+    render();
+  } catch (error) {
+    alert('Chargement impossible : ' + error.message);
+  }
+}
 
 function todayDate() {
   const d = new Date();
@@ -234,11 +255,6 @@ function todayDate() {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(configs));
-  render();
 }
 
 function isExpired(c) {
@@ -256,7 +272,7 @@ function render() {
 
   $('empty').style.display = configs.length ? 'none' : 'block';
 
-  $('configList').innerHTML = configs.map((c,i) => {
+  $('configList').innerHTML = configs.map((c, i) => {
     const revoked = c.revoked === true;
     const expired = isExpired(c);
 
@@ -293,8 +309,11 @@ function render() {
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, ch => ({
-    '&':'&amp;','<':'&lt;','>':'&gt;',
-    '"':'&quot;',"'":'&#39;'
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;'
   })[ch]);
 }
 
@@ -305,20 +324,19 @@ function validLink(protocol, link) {
     Trojan:'trojan://'
   }[protocol];
 
-  return link.trim().toLowerCase().startsWith(prefix);
+  return !!prefix && link.trim().toLowerCase().startsWith(prefix);
 }
 
-$('configForm').addEventListener('submit', event => {
+$('configForm').addEventListener('submit', async event => {
   event.preventDefault();
 
   const config = {
-    client:$('client').value.trim(),
-    protocol:$('protocol').value,
-    link:$('link').value.trim(),
-    expiry:$('expiry').value,
-    quota:Number($('quota').value),
-    limit:Number($('limit').value),
-    revoked:false
+    client: $('client').value.trim(),
+    protocol: $('protocol').value,
+    link: $('link').value.trim(),
+    expiry: $('expiry').value,
+    quota: Number($('quota').value),
+    limit: Number($('limit').value)
   };
 
   if (!validLink(config.protocol, config.link)) {
@@ -326,16 +344,29 @@ $('configForm').addEventListener('submit', event => {
     return;
   }
 
-  if (config.quota < 0 || config.limit < 1) {
-    alert('Vérifie le quota et la limite.');
+  if (!config.client || !config.expiry ||
+      !Number.isFinite(config.quota) ||
+      config.quota < 0 ||
+      !Number.isInteger(config.limit) ||
+      config.limit < 1) {
+    alert('Vérifie les informations du formulaire.');
     return;
   }
 
-  configs.push(config);
-  save();
-  event.target.reset();
-  $('limit').value = 1;
-  alert('Configuration enregistrée.');
+  try {
+    const saved = await api('/api/configs', {
+      method: 'POST',
+      body: JSON.stringify(config)
+    });
+
+    configs.unshift(saved);
+    render();
+    event.target.reset();
+    $('limit').value = 1;
+    alert('Configuration enregistrée dans PostgreSQL.');
+  } catch (error) {
+    alert('Enregistrement impossible : ' + error.message);
+  }
 });
 
 async function copyConfigLink(index) {
@@ -372,7 +403,7 @@ function downloadConfig(index) {
   ].join('\n');
 
   const blob = new Blob([content], {
-    type:'text/plain;charset=utf-8'
+    type: 'text/plain;charset=utf-8'
   });
 
   const url = URL.createObjectURL(blob);
@@ -384,25 +415,64 @@ function downloadConfig(index) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function revokeConfig(index) {
+async function revokeConfig(index) {
+  const c = configs[index];
+  if (!c) return;
+
   if (!confirm('Révoquer cette fiche ? Le lien ne sera plus copiable depuis le panneau.')) return;
-  configs[index].revoked = true;
-  save();
+
+  try {
+    const updated = await api('/api/configs/' + encodeURIComponent(c.id), {
+      method: 'PATCH',
+      body: JSON.stringify({ revoked: true })
+    });
+
+    configs[index] = updated;
+    render();
+  } catch (error) {
+    alert('Modification impossible : ' + error.message);
+  }
 }
 
-function restoreConfig(index) {
+async function restoreConfig(index) {
+  const c = configs[index];
+  if (!c) return;
+
   if (!confirm('Réactiver cette fiche dans le panneau ?')) return;
-  configs[index].revoked = false;
-  save();
+
+  try {
+    const updated = await api('/api/configs/' + encodeURIComponent(c.id), {
+      method: 'PATCH',
+      body: JSON.stringify({ revoked: false })
+    });
+
+    configs[index] = updated;
+    render();
+  } catch (error) {
+    alert('Réactivation impossible : ' + error.message);
+  }
 }
 
-function removeConfig(index) {
+async function removeConfig(index) {
+  const c = configs[index];
+  if (!c) return;
+
   if (!confirm('Supprimer définitivement cette fiche du panneau ?')) return;
-  configs.splice(index, 1);
-  save();
+
+  try {
+    await api('/api/configs/' + encodeURIComponent(c.id), {
+      method: 'DELETE'
+    });
+
+    configs.splice(index, 1);
+    render();
+  } catch (error) {
+    alert('Suppression impossible : ' + error.message);
+  }
 }
 
-render();
+loadConfigs();
+
 </script>
 </body>
 </html>

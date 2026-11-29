@@ -103,6 +103,25 @@ button {
 }
 button.secondary {background:#34313c;color:white}
 .theme-toggle {background:#fff;color:#171717;border:1px solid #aaa;margin-top:18px}
+
+.account-actions {
+  display:flex;
+  justify-content:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-top:14px;
+}
+.account-actions button {margin:0}
+.account-actions .account-link {
+  display:inline-block;
+  padding:11px 14px;
+  border-radius:9px;
+  font-weight:bold;
+  text-decoration:none;
+}
+.account-actions .security-btn {background:#34313c;color:white}
+.account-actions .logout-btn {background:#a71932;color:white}
+
 :root[data-theme="light"] button.secondary {background:#e5e5e5;color:#222}
 button.danger {background:#70202e;color:white;margin:0}
 button.restore {background:#17664b;color:white;margin:0}
@@ -144,6 +163,10 @@ footer {text-align:center;color:var(--muted);padding:25px;font-size:12px}
     <p>VPN CONFIGURATION MANAGER</p>
     <small>ADMINISTRATION • CLIENTS • CONFIGURATIONS</small>
     <div><button type="button" id="themeToggle" class="theme-toggle">☀️ Mode blanc</button></div>
+    <div class="account-actions">
+      <a class="account-link" href="#accountSecurity">🔒 Sécurité du compte</a>
+      <button type="button" id="logoutButton" class="logout-btn">🚪 Déconnexion</button>
+    </div>
   </div>
 </header>
 
@@ -165,7 +188,7 @@ footer {text-align:center;color:var(--muted);padding:25px;font-size:12px}
     </div>
   </div>
 
-  <h2>Sécurité du compte</h2>
+  <h2 id="accountSecurity">Sécurité du compte</h2>
   <div class="section">
     <form id="passwordForm">
       <label>Ancien mot de passe</label>
@@ -282,6 +305,19 @@ async function api(url, options = {}) {
 
   return data;
 }
+
+$('logoutButton').addEventListener('click', async () => {
+  const button = $('logoutButton');
+  button.disabled = true;
+
+  try {
+    await api('/api/logout', { method: 'POST' });
+    window.location.href = '/login.html';
+  } catch (error) {
+    alert(error.message || 'Impossible de fermer la session.');
+    button.disabled = false;
+  }
+});
 
 $('passwordForm').addEventListener('submit', async event => {
   event.preventDefault();

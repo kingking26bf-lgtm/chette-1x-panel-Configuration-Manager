@@ -51,6 +51,13 @@ const loginLimiter = rateLimit({
   legacyHeaders: false
 });
 
+const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', panel: 'CHÉTTÉ 1X ⚔️' });
 });
@@ -64,23 +71,35 @@ app.post('/api/login', loginLimiter, async (req, res) => {
   try {
     const { username, password } = req.body || {};
 
-    if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD_HASH) {
-      return res.status(503).json({ error: 'Compte administrateur non configuré.' });
-    }
-
     const validUser =
       typeof username === 'string' &&
       username === process.env.ADMIN_USERNAME;
 
-    const validPassword =
-      typeof password === 'string' &&
-      await bcrypt.compare(password, process.env.ADMIN_PASSWORD_HASH);
-
-    if (!validUser || !validPassword) {
+    if (!validUser || typeof password !== 'string') {
       return res.status(401).json({ error: 'Identifiants incorrects.' });
     }
 
-    req.session.admin = true;
+    const result = await pool.query(
+      'SELECT password_hash, session_version FROM admin_credentials WHERE id = 1'
+    );
+
+    if (!result.rows.length) {
+      return res.status(503).json({ error: 'Compte administrateur non configuré.' });
+    }
+
+    const validPassword = await bcrypt.compare(
+      password,
+      result.rows[0].password_hash
+    );
+
+    if (!validPassword) {
+      return res.status(401).json({ error: 'Identifiants incorrects.' });
+    }
+
+    req.session = {
+      admin: true,
+      sessionVersion: result.rows[0].session_version
+    };
     return res.json({ success: true });
   } catch (error) {
     console.error('Erreur connexion:', error.message);
@@ -93,15 +112,94 @@ app.post('/api/logout', (req, res) => {
   res.json({ success: true });
 });
 
-// Routes protégées
-app.use((req, res, next) => {
-  if (req.session?.admin) return next();
+// Routes protégées avec vérification de la version de session
+app.use(async (req, res, next) => {
+  try {
+    if (req.session?.admin && Number.isInteger(req.session.sessionVersion)) {
+      const result = await pool.query(
+        'SELECT session_version FROM admin_credentials WHERE id = 1'
+      );
 
-  if (req.path.startsWith('/api/')) {
-    return res.status(401).json({ error: 'Connexion requise.' });
+      if (
+        result.rows.length &&
+        result.rows[0].session_version === req.session.sessionVersion
+      ) {
+        return next();
+      }
+
+      req.session = null;
+    }
+
+    if (req.path.startsWith('/api/')) {
+      return res.status(401).json({ error: 'Session expirée. Reconnecte-toi.' });
+    }
+
+    return res.redirect('/login.html');
+  } catch (error) {
+    console.error('Erreur vérification session:', error.message);
+    return res.status(503).json({ error: 'Vérification de session indisponible.' });
   }
+});
 
-  return res.redirect('/login.html');
+// Changer le mot de passe administrateur
+app.post('/api/change-password', passwordChangeLimiter, async (req, res) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+    if (
+      typeof currentPassword !== 'string' ||
+      typeof newPassword !== 'string' ||
+      typeof confirmPassword !== 'string'
+    ) {
+      return res.status(400).json({ error: 'Tous les champs sont obligatoires.' });
+    }
+
+    if (newPassword.length < 12 || Buffer.byteLength(newPassword, 'utf8') > 72) {
+      return res.status(400).json({
+        error: 'Le nouveau mot de passe doit contenir au moins 12 caractères et respecter la limite de 72 octets.'
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'Les nouveaux mots de passe ne correspondent pas.' });
+    }
+
+    const result = await pool.query(
+      'SELECT password_hash FROM admin_credentials WHERE id = 1'
+    );
+
+    if (!result.rows.length) {
+      return res.status(503).json({ error: 'Compte administrateur non configuré.' });
+    }
+
+    const valid = await bcrypt.compare(
+      currentPassword,
+      result.rows[0].password_hash
+    );
+
+    if (!valid) {
+      return res.status(401).json({ error: 'Ancien mot de passe incorrect.' });
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 12);
+
+    const updated = await pool.query(
+      `UPDATE admin_credentials
+       SET password_hash = $1,
+           session_version = session_version + 1,
+           updated_at = NOW()
+       WHERE id = 1
+       RETURNING session_version`,
+      [newHash]
+    );
+
+    req.session.sessionVersion = updated.rows[0].session_version;
+
+    return res.json({ success: true, message: 'Mot de passe modifié avec succès.' });
+  } catch (error) {
+    console.error('Erreur changement mot de passe:', error.message);
+    return res.status(500).json({ error: 'Impossible de modifier le mot de passe.' });
+  }
 });
 
 // Lire les configurations
@@ -224,7 +322,31 @@ async function start() {
     )
   `);
 
-  console.log('PostgreSQL connecté et table prête.');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_credentials (
+      id SMALLINT PRIMARY KEY CHECK (id = 1),
+      password_hash TEXT NOT NULL,
+      session_version INTEGER NOT NULL DEFAULT 1,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(
+    'ALTER TABLE admin_credentials ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1'
+  );
+
+  if (!process.env.ADMIN_PASSWORD_HASH) {
+    throw new Error('ADMIN_PASSWORD_HASH absente pour initialiser le compte.');
+  }
+
+  await pool.query(
+    `INSERT INTO admin_credentials (id, password_hash)
+     VALUES (1, $1)
+     ON CONFLICT (id) DO NOTHING`,
+    [process.env.ADMIN_PASSWORD_HASH]
+  );
+
+  console.log('PostgreSQL connecté, tables prêtes.');
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`CHÉTTÉ 1X sécurisé sur le port ${PORT}`);

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHÉTTÉ 1X — SLOW DNS PLUTO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#090909;color:#f5f5f5;font-family:Arial,sans-serif}
+header,.panel{max-width:1100px;margin:0 auto 20px;background:#151515;border:1px solid #303030;border-radius:12px;padding:20px}
+header{border-top:3px solid #e32636}
+h1{font-size:25px;margin:0}
+h1 span{color:#e32636}
+small,.muted{color:#aaa}
+a{color:#ff6872;text-decoration:none}
+main{max-width:1100px;margin:auto}
+h2{font-size:19px;margin-top:0}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:13px}
+label{font-size:13px;color:#bbb}
+input{display:block;width:100%;margin-top:6px;padding:12px;background:#080808;color:white;border:1px solid #383838;border-radius:7px}
+button{padding:10px 13px;margin:3px;border:0;border-radius:7px;background:#d92335;color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#383838}
+button.danger{background:#79212b}
+.table-wrap{overflow-x:auto}
+table{width:100%;min-width:1050px;border-collapse:collapse}
+th,td{padding:11px 8px;border-bottom:1px solid #333;text-align:left;font-size:13px}
+th{color:#aaa}
+.actions{white-space:nowrap}
+.active{color:#55d68b}.suspended,.expired{color:#ff6872}
+#message{color:#ff9da4}
+@media(max-width:600px){body{padding:9px}.panel,header{padding:14px}}
+</style>
+</head>
+<body>
+<header>
+<h1>CHÉTTÉ <span>1X</span> 🌐 SLOW DNS</h1>
+<p class="muted">GESTION DES CLIENTS — PLUTO</p>
+<a href="/">← Retour au panel VPN</a>
+</header>
+
+<main>
+<section class="panel">
+<h2>＋ Ajouter un client Slow DNS</h2>
+<form id="clientForm">
+<label>Nom du client<input name="client" required maxlength="100"></label>
+<label>Nom d'utilisateur<input name="username" required maxlength="100"></label>
+<label>Mot de passe<input name="password" required maxlength="200"></label>
+<label>Public Key Pluto<input name="publicKey" required maxlength="500"></label>
+<label>Serveur<input name="server" required maxlength="200"></label>
+<label>UDP:PORT<input name="udpPort" required maxlength="100" placeholder="Exemple : hôte:port"></label>
+<label>Domaine DNS<input name="domain" required maxlength="200"></label>
+<label>Date d'expiration<input name="expiry" type="date" required></label>
+<label>Quota (Go)<input name="quota" type="number" min="0" step="any" value="0" required></label>
+<label>Limite<input name="limit" type="number" min="1" step="1" value="1" required></label>
+<div><button type="submit">Enregistrer le client</button></div>
+</form>
+<p id="message" role="status"></p>
+</section>
+
+<section class="panel">
+<h2>Liste des clients Slow DNS</h2>
+<div class="table-wrap">
+<table>
+<thead><tr>
+<th>Client</th><th>Utilisateur</th><th>Mot de passe</th>
+<th>Public Key</th><th>Serveur</th><th>UDP:PORT</th><th>Domaine</th>
+<th>Expiration</th><th>Quota</th><th>Limite</th><th>Statut</th><th>Actions</th>
+</tr></thead>
+<tbody id="clientsBody"><tr><td colspan="11">Chargement...</td></tr></tbody>
+</table>
+</div>
+<p id="empty" class="muted" hidden>Aucun client enregistré.</p>
+</section>
+</main>
+
+<script>
+const form=document.getElementById('clientForm');
+const body=document.getElementById('clientsBody');
+const message=document.getElementById('message');
+const empty=document.getElementById('empty');
+
+async function api(url,options={}){
+ const response=await fetch(url,{
+  credentials:'same-origin',...options,
+  headers:{'Content-Type':'application/json',...(options.headers||{})}
+ });
+ if(response.status===401){location.href='/login.html';throw new Error('Connexion expirée.');}
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'Erreur serveur.');
+ return data;
+}
+
+function addCell(row,value){
+ const td=document.createElement('td');
+ td.textContent=value==null?'':String(value);
+ row.appendChild(td);
+ return td;
+}
+
+function addButton(parent,label,callback,style='secondary'){
+ const b=document.createElement('button');
+ b.type='button';b.textContent=label;b.className=style;
+ b.addEventListener('click',callback);parent.appendChild(b);
+}
+
+function exportClient(c){
+ const content=[
+  'CHÉTTÉ 1X — SLOW DNS PLUTO',
+  'Client : '+c.client,
+  'Utilisateur : '+c.username,
+  'Mot de passe : '+c.password,
+  'Public Key : '+c.publicKey,
+  'Serveur : '+c.server,
+  'UDP:PORT : '+c.udpPort,
+  'Domaine DNS : '+c.domain,
+  'Expiration : '+c.expiry,
+  'Quota : '+c.quota+' Go',
+  'Limite : '+c.limit
+ ].join('\n');
+ const url=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');
+ a.href=url;a.download='slow-dns-'+c.username+'.txt';a.click();
+ URL.revokeObjectURL(url);
+}
+
+async function loadClients(){
+ try{
+  const clients=await api('/api/slow-dns/clients');
+  body.replaceChildren();empty.hidden=clients.length>0;
+  for(const c of clients){
+   const row=document.createElement('tr');
+   addCell(row,c.client);addCell(row,c.username);
+   addCell(row,c.password);addCell(row,c.publicKey);
+   addCell(row,c.server);addCell(row,c.udpPort);addCell(row,c.domain);
+   addCell(row,c.expiry);addCell(row,c.quota+' Go');addCell(row,c.limit);
+   const expired=c.expiry&&new Date(c.expiry+'T23:59:59')<new Date();
+   const status=addCell(row,c.revoked?'Suspendu':expired?'Expiré':'Actif');
+   status.className=c.revoked||expired?'suspended':'active';
+   const actions=document.createElement('td');actions.className='actions';
+   addButton(actions,'Copier',async()=>{
+    const text='Utilisateur : '+c.username+'\nMot de passe : '+c.password+'\nPublic Key : '+c.publicKey+'\nServeur : '+c.server+'\nUDP:PORT : '+c.udpPort+'\nDomaine : '+c.domain;
+    try{await navigator.clipboard.writeText(text);message.textContent='Identifiants copiés.';}
+    catch{message.textContent='Copie indisponible sur cet appareil.';}
+   });
+   addButton(actions,'Exporter',()=>exportClient(c));
+   addButton(actions,c.revoked?'Réactiver':'Suspendre',async()=>{
+    try{await api('/api/slow-dns/clients/'+encodeURIComponent(c.id),{method:'PATCH',body:JSON.stringify({revoked:!c.revoked})});await loadClients();}
+    catch(e){message.textContent=e.message;}
+   });
+   addButton(actions,'Supprimer',async()=>{
+    if(!confirm('Supprimer définitivement ce client ?'))return;
+    try{await api('/api/slow-dns/clients/'+encodeURIComponent(c.id),{method:'DELETE'});await loadClients();}
+    catch(e){message.textContent=e.message;}
+   },'danger');
+   row.appendChild(actions);body.appendChild(row);
+  }
+ }catch(e){
+  body.replaceChildren();const row=document.createElement('tr');
+  addCell(row,e.message).colSpan=12;body.appendChild(row);
+ }
+}
+
+form.addEventListener('submit',async event=>{
+ event.preventDefault();message.textContent='Enregistrement...';
+ const values=Object.fromEntries(new FormData(form).entries());
+ values.quota=Number(values.quota);values.limit=Number(values.limit);
+ try{
+  await api('/api/slow-dns/clients',{method:'POST',body:JSON.stringify(values)});
+  form.reset();form.elements.quota.value=0;form.elements.limit.value=1;
+  message.textContent='Client Slow DNS enregistré.';
+  await loadClients();
+ }catch(e){message.textContent=e.message;}
+});
+loadClients();
+</script>
+</body>
+</html>

@@ -307,6 +307,111 @@ app.delete('/api/configs/:id', async (req, res) => {
   }
 });
 
+
+/* ===== GESTION DES CLIENTS SLOW DNS ===== */
+
+app.get('/api/slow-dns/clients', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, data FROM slow_dns_clients ORDER BY created_at DESC'
+    );
+    res.json(result.rows.map(row => ({ ...row.data, id: row.id })));
+  } catch (error) {
+    console.error('Erreur lecture Slow DNS:', error.message);
+    res.status(500).json({ error: 'Impossible de charger les clients Slow DNS.' });
+  }
+});
+
+app.post('/api/slow-dns/clients', async (req, res) => {
+  try {
+    const { client, username, password, publicKey, server, udpPort, domain, expiry, quota, limit } = req.body;
+
+    if (![client, username, password, publicKey, server, udpPort, domain, expiry].every(
+      value => typeof value === 'string' && value.trim()
+    )) {
+      return res.status(400).json({ error: 'Tous les champs texte sont obligatoires.' });
+    }
+
+    const numericQuota = Number(quota);
+    const numericLimit = Number(limit);
+
+    if (!Number.isFinite(numericQuota) || numericQuota < 0 ||
+        !Number.isInteger(numericLimit) || numericLimit < 1) {
+      return res.status(400).json({ error: 'Quota ou limite invalide.' });
+    }
+
+    const id = crypto.randomUUID();
+    const data = {
+      client: client.trim(),
+      username: username.trim(),
+      password,
+      publicKey: typeof publicKey === 'string' ? publicKey.trim() : '',
+      server: server.trim(),
+      udpPort: udpPort.trim(),
+      domain: domain.trim(),
+      expiry: expiry.trim(),
+      quota: numericQuota,
+      limit: numericLimit,
+      revoked: false
+    };
+
+    await pool.query(
+      'INSERT INTO slow_dns_clients (id, data) VALUES ($1, $2)',
+      [id, JSON.stringify(data)]
+    );
+
+    res.status(201).json({ ...data, id });
+  } catch (error) {
+    console.error('Erreur création Slow DNS:', error.message);
+    res.status(500).json({ error: 'Impossible de créer le client Slow DNS.' });
+  }
+});
+
+app.patch('/api/slow-dns/clients/:id', async (req, res) => {
+  try {
+    if (typeof req.body.revoked !== 'boolean') {
+      return res.status(400).json({ error: 'Statut invalide.' });
+    }
+
+    const result = await pool.query(
+      `UPDATE slow_dns_clients
+       SET data = jsonb_set(data, '{revoked}', $2::jsonb)
+       WHERE id = $1
+       RETURNING id, data`,
+      [req.params.id, JSON.stringify(req.body.revoked)]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ error: 'Client Slow DNS introuvable.' });
+    }
+
+    res.json({ ...result.rows[0].data, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Erreur modification Slow DNS:', error.message);
+    res.status(500).json({ error: 'Impossible de modifier le client Slow DNS.' });
+  }
+});
+
+app.delete('/api/slow-dns/clients/:id', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'DELETE FROM slow_dns_clients WHERE id = $1',
+      [req.params.id]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ error: 'Client Slow DNS introuvable.' });
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Erreur suppression Slow DNS:', error.message);
+    res.status(500).json({ error: 'Impossible de supprimer le client Slow DNS.' });
+  }
+});
+
+/* ===== FIN GESTION SLOW DNS ===== */
+
 app.use(express.static(path.join(__dirname, '../public')));
 
 async function start() {
@@ -345,6 +450,14 @@ async function start() {
      ON CONFLICT (id) DO NOTHING`,
     [process.env.ADMIN_PASSWORD_HASH]
   );
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS slow_dns_clients (
+      id TEXT PRIMARY KEY,
+      data JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
 
   console.log('PostgreSQL connecté, tables prêtes.');
 

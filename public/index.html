@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHÉTTÉ 1X 🔪🗡️</title>
+<style>
+:root {
+  --bg:#08090d;
+  --panel:#14151c;
+  --border:#34313a;
+  --text:#f4f1f5;
+  --muted:#aaa3b0;
+  --accent:#ed263f;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
+}
+header {
+  padding:35px 20px;
+  text-align:center;
+  background:linear-gradient(130deg,#080808,#310914,#111);
+  border-bottom:2px solid #e32640;
+}
+.banner {
+  max-width:1100px;
+  margin:auto;
+  padding:25px 10px;
+  border:1px solid #67202d;
+  border-radius:16px;
+  background:linear-gradient(120deg,#171014,#240b12,#101015);
+  box-shadow:0 0 30px #a10d2530;
+}
+.brand {
+  font-size:clamp(30px,7vw,55px);
+  font-weight:1000;
+  letter-spacing:3px;
+  text-shadow:0 0 18px #ed263f80;
+}
+.brand span {color:#ff334d}
+.banner p {
+  color:#d5c6ca;
+  letter-spacing:3px;
+  font-size:12px;
+}
+.banner small {
+  color:#ed5265;
+  letter-spacing:2px;
+}
+main {max-width:1100px;margin:auto;padding:20px}
+h2 {font-size:19px;margin:25px 0 14px}
+.stats {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:12px;
+}
+.card,.section {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:17px;
+}
+.stat-label {color:var(--muted);font-size:13px}
+.stat-value {font-size:27px;font-weight:bold;margin-top:9px}
+.section {margin-top:15px}
+label {
+  display:block;
+  color:var(--muted);
+  font-size:13px;
+  margin:14px 0 7px;
+}
+input,select,textarea {
+  width:100%;
+  padding:13px;
+  color:var(--text);
+  background:#0a0a10;
+  border:1px solid var(--border);
+  border-radius:9px;
+  outline:none;
+}
+textarea {min-height:110px;resize:vertical}
+button {
+  background:var(--accent);
+  color:white;
+  border:0;
+  border-radius:9px;
+  padding:11px 14px;
+  font-weight:bold;
+  cursor:pointer;
+  margin-top:14px;
+}
+button.secondary {background:#34313c;color:white}
+button.danger {background:#70202e;color:white;margin:0}
+button.restore {background:#17664b;color:white;margin:0}
+.actions {display:flex;gap:7px;flex-wrap:wrap}
+.actions button {font-size:12px;margin:0}
+table {width:100%;border-collapse:collapse;min-width:720px}
+th,td {
+  padding:12px 9px;
+  border-bottom:1px solid var(--border);
+  text-align:left;
+  font-size:13px;
+}
+th {color:var(--muted)}
+.table-wrap {overflow-x:auto}
+.empty {color:var(--muted);padding:20px;text-align:center}
+.notice {color:var(--muted);font-size:12px;line-height:1.6}
+.status {
+  display:inline-block;
+  padding:5px 9px;
+  border-radius:20px;
+  font-size:11px;
+  font-weight:bold;
+}
+.status.active {background:#123d30;color:#62e8b3}
+.status.revoked {background:#4b1823;color:#ff8797}
+.status.expired {background:#44351a;color:#ffd27b}
+footer {text-align:center;color:var(--muted);padding:25px;font-size:12px}
+@media(max-width:600px) {
+  .stats {grid-template-columns:1fr}
+  main {padding:13px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="banner">
+    <div class="brand">CHÉTTÉ <span>1X</span> 🔪🗡️</div>
+    <p>VPN CONFIGURATION MANAGER</p>
+    <small>ADMINISTRATION • CLIENTS • CONFIGURATIONS</small>
+  </div>
+</header>
+
+<main>
+  <h2>Tableau de bord</h2>
+
+  <div class="stats">
+    <div class="card">
+      <div class="stat-label">Total configurations</div>
+      <div class="stat-value" id="total">0</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Clients actifs</div>
+      <div class="stat-value" id="active">0</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Expirés</div>
+      <div class="stat-value" id="expired">0</div>
+    </div>
+  </div>
+
+  <h2>Importer une configuration</h2>
+  <div class="section">
+    <form id="configForm">
+      <label>Nom du client</label>
+      <input id="client" placeholder="Nom du client" required>
+
+      <label>Protocole</label>
+      <select id="protocol">
+        <option value="VLESS">VLESS</option>
+        <option value="VMess">VMess</option>
+        <option value="Trojan">Trojan</option>
+      </select>
+
+      <label>Lien de configuration</label>
+      <textarea id="link" placeholder="Colle ton lien VPN ici..." required></textarea>
+
+      <label>Date d'expiration</label>
+      <input id="expiry" type="date" required>
+
+      <label>Quota (Go)</label>
+      <input id="quota" type="number" min="0" placeholder="Exemple : 50" required>
+
+      <label>Limite de connexions</label>
+      <input id="limit" type="number" min="1" value="1" required>
+
+      <button type="submit">Enregistrer la configuration</button>
+    </form>
+  </div>
+
+  <h2>Configurations enregistrées</h2>
+  <div class="section">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Client</th>
+            <th>Protocole</th>
+            <th>Expiration</th>
+            <th>Quota</th>
+            <th>Limite</th>
+            <th>Statut</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="configList"></tbody>
+      </table>
+    </div>
+    <div id="empty" class="empty">Aucune configuration enregistrée.</div>
+  </div>
+
+  <p class="notice">
+    Attention : révoquer une fiche désactive sa gestion dans ce panneau,
+    mais ne coupe pas réellement une connexion VPN. Une révocation réelle
+    nécessite un serveur VPN compatible. Les quotas, dates et limites
+    restent des informations de gestion tant qu'ils ne sont pas appliqués
+    par ce serveur. Protège les liens VPN, car ils peuvent contenir des identifiants.
+  </p>
+</main>
+
+<footer>CHÉTTÉ 1X 🔪🗡️ — VPN CONFIGURATION MANAGER</footer>
+
+<script>
+const STORAGE_KEY = 'chette1x-configs';
+let configs = [];
+
+try {
+  configs = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  if (!Array.isArray(configs)) configs = [];
+} catch {
+  configs = [];
+}
+
+const $ = id => document.getElementById(id);
+
+function todayDate() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(configs));
+  render();
+}
+
+function isExpired(c) {
+  return c.expiry < todayDate();
+}
+
+function render() {
+  $('total').textContent = configs.length;
+  $('active').textContent = configs.filter(c =>
+    !c.revoked && !isExpired(c)
+  ).length;
+  $('expired').textContent = configs.filter(c =>
+    isExpired(c)
+  ).length;
+
+  $('empty').style.display = configs.length ? 'none' : 'block';
+
+  $('configList').innerHTML = configs.map((c,i) => {
+    const revoked = c.revoked === true;
+    const expired = isExpired(c);
+
+    let status = revoked
+      ? '<span class="status revoked">RÉVOQUÉ</span>'
+      : expired
+        ? '<span class="status expired">EXPIRÉ</span>'
+        : '<span class="status active">ACTIF</span>';
+
+    return `
+      <tr>
+        <td>${escapeHtml(c.client)}</td>
+        <td>${escapeHtml(c.protocol)}</td>
+        <td>${escapeHtml(c.expiry)}</td>
+        <td>${Number(c.quota)} Go</td>
+        <td>${Number(c.limit)}</td>
+        <td>${status}</td>
+        <td>
+          <div class="actions">
+            <button class="secondary" onclick="copyConfigLink(${i})" ${revoked ? 'disabled' : ''}>Copier lien</button>
+            <button class="secondary" onclick="downloadConfig(${i})">TXT</button>
+            ${
+              revoked
+              ? `<button class="restore" onclick="restoreConfig(${i})">Réactiver</button>`
+              : `<button class="danger" onclick="revokeConfig(${i})">Révoquer</button>`
+            }
+            <button class="danger" onclick="removeConfig(${i})">Supprimer</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;',
+    '"':'&quot;',"'":'&#39;'
+  })[ch]);
+}
+
+function validLink(protocol, link) {
+  const prefix = {
+    VLESS:'vless://',
+    VMess:'vmess://',
+    Trojan:'trojan://'
+  }[protocol];
+
+  return link.trim().toLowerCase().startsWith(prefix);
+}
+
+$('configForm').addEventListener('submit', event => {
+  event.preventDefault();
+
+  const config = {
+    client:$('client').value.trim(),
+    protocol:$('protocol').value,
+    link:$('link').value.trim(),
+    expiry:$('expiry').value,
+    quota:Number($('quota').value),
+    limit:Number($('limit').value),
+    revoked:false
+  };
+
+  if (!validLink(config.protocol, config.link)) {
+    alert('Le lien ne correspond pas au protocole sélectionné.');
+    return;
+  }
+
+  if (config.quota < 0 || config.limit < 1) {
+    alert('Vérifie le quota et la limite.');
+    return;
+  }
+
+  configs.push(config);
+  save();
+  event.target.reset();
+  $('limit').value = 1;
+  alert('Configuration enregistrée.');
+});
+
+async function copyConfigLink(index) {
+  const c = configs[index];
+
+  if (!c || c.revoked) {
+    alert('Cette configuration est révoquée.');
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(c.link);
+    alert('Lien copié.');
+  } catch {
+    alert('Copie impossible dans ce navigateur.');
+  }
+}
+
+function downloadConfig(index) {
+  const c = configs[index];
+  if (!c) return;
+
+  const content = [
+    'CHÉTTÉ 1X 🔪🗡️',
+    'Client : ' + c.client,
+    'Protocole : ' + c.protocol,
+    'Expiration : ' + c.expiry,
+    'Quota : ' + c.quota + ' Go',
+    'Limite : ' + c.limit,
+    'Statut : ' + (c.revoked ? 'RÉVOQUÉ' : 'ACTIF'),
+    '',
+    'Lien :',
+    c.link
+  ].join('\n');
+
+  const blob = new Blob([content], {
+    type:'text/plain;charset=utf-8'
+  });
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'chette-1x-' + (index + 1) + '.txt';
+  a.click();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function revokeConfig(index) {
+  if (!confirm('Révoquer cette fiche ? Le lien ne sera plus copiable depuis le panneau.')) return;
+  configs[index].revoked = true;
+  save();
+}
+
+function restoreConfig(index) {
+  if (!confirm('Réactiver cette fiche dans le panneau ?')) return;
+  configs[index].revoked = false;
+  save();
+}
+
+function removeConfig(index) {
+  if (!confirm('Supprimer définitivement cette fiche du panneau ?')) return;
+  configs.splice(index, 1);
+  save();
+}
+
+render();
+</script>
+</body>
+</html>
+
